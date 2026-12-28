@@ -148,6 +148,37 @@
     return googleTagLoadingPromise;
   }
 
+  // Google supplies a forwarding number only for eligible visits. Keep the
+  // visible digits and dial target together without replacing icons or labels.
+  const businessNumber = "1-705-970-6325";
+  const businessHref = "tel:+17059706325";
+  const phoneLinks = [];
+  for (const link of document.querySelectorAll('a[href="tel:+17059706325"]')) {
+    const number = [link, ...link.querySelectorAll("span, strong")]
+      .find(node => !node.children.length && node.textContent.trim() === businessNumber);
+    if (number) phoneLinks.push({ link, number });
+  }
+  let phoneConfigured = false;
+
+  function displayNumber(text, href) {
+    for (const { link, number } of phoneLinks) {
+      number.textContent = text;
+      link.href = href;
+    }
+  }
+
+  function configureWebsiteCalls() {
+    if (phoneConfigured || !phoneLinks.length || config.googleAdsId !== "AW-18643668052") return;
+    phoneConfigured = true;
+    window.gtag("config", "AW-18643668052/VGXvCJvVkdcdENSY_7lF", {
+      phone_conversion_number: businessNumber,
+      phone_conversion_callback(formatted, mobile) {
+        if (!activeConsent?.advertising || !formatted || !mobile) return;
+        displayNumber(formatted, "tel:" + mobile);
+      },
+    });
+  }
+
   async function configureGrantedTags() {
     if (!activeConsent || !await loadGoogleTag(activeConsent)) return false;
     // Re-read the current choice after the download, including a mid-load rejection.
@@ -159,6 +190,7 @@
       window.gtag("config", config.googleAdsId);
       advertisingConfigured = true;
     }
+    if (activeConsent.advertising && advertisingConfigured) configureWebsiteCalls();
     return true;
   }
 
@@ -208,6 +240,10 @@
       ? normalizeConsent(value)
       : saveConsent(value);
     activeConsent = consent;
+    if (!consent.advertising && phoneConfigured) {
+      phoneConfigured = false;
+      displayNumber(businessNumber, businessHref);
+    }
 
     syncControls(consent);
     updateGoogleConsent(consent);
